@@ -142,6 +142,63 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/me/password': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Cambiar la contraseña propia
+     * @description Obligatorio antes de usar el sistema cuando UsuarioSesion.debe_cambiar_password
+     *     es true (cuenta creada por importación, con contraseña temporal): hasta
+     *     entonces las demás operaciones responden 403 con
+     *     { "message": "...", "codigo": "debe_cambiar_password" }.
+     *     Cierra las demás sesiones del usuario; el token de esta petición sigue vigente.
+     */
+    put: {
+      parameters: {
+        query?: never
+        header?: never
+        path?: never
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: password */
+            password_actual: string
+            /**
+             * Format: password
+             * @description Distinta de la actual
+             */
+            password: string
+          }
+        }
+      }
+      responses: {
+        /** @description Contraseña cambiada; debe_cambiar_password queda en false */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['UsuarioSesion']
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/mis-horarios': {
     parameters: {
       query?: never
@@ -1766,7 +1823,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Docentes que se pueden asignar a un horario (cuenta activa y rol docente) */
+    /** Quién puede dar una clase (cuenta activa con rol docente u orientador) */
     get: {
       parameters: {
         query?: never
@@ -2485,6 +2542,64 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/importaciones/plantilla': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Descargar la plantilla de Excel para llenar (CU-14)
+     * @description La genera SIGA al momento con los datos del periodo activo:
+     *     - alumnos: una fila por alumno y su tutor principal; listas desplegables
+     *       con los grupos del periodo activo, situación, parentesco y canal.
+     *     - calificaciones: de un grupo en un parcial; ya trae la lista del grupo
+     *       (sin bajas) y una columna por materia de su horario, con lo ya capturado.
+     *     - docentes: hoja Personal (número de empleado, nombre, rol docente u
+     *       orientador, correo, grupos que orienta) y hoja Clases (número de
+     *       empleado, grupo, materia y la hora de lunes a sábado como 07:00-07:50).
+     *     Lleva una hoja oculta con tipo, versión y metadatos para reconocerla al subirla.
+     *     Nombre del archivo en Content-Disposition (SIGA_plantilla_alumnos_2026_b.xlsx,
+     *     SIGA_calificaciones_1a_matutino_parcial_1_2026_b.xlsx).
+     */
+    get: {
+      parameters: {
+        query: {
+          tipo: 'alumnos' | 'calificaciones' | 'docentes'
+          /** @description Obligatorio con tipo=calificaciones; grupo del periodo activo */
+          grupo_id?: number
+          /** @description Obligatorio con tipo=calificaciones */
+          parcial?: number
+        }
+        header?: never
+        path?: never
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Plantilla .xlsx */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/importaciones': {
     parameters: {
       query?: never
@@ -2492,9 +2607,45 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /** Historial de importaciones (las 30 más recientes) */
+    get: {
+      parameters: {
+        query?: never
+        header?: never
+        path?: never
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Importaciones, la más reciente primero (sin la lista de errores) */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['Importacion'][]
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+      }
+    }
     put?: never
-    /** Subir archivo de ingesta masiva (CU-14) */
+    /**
+     * Subir una plantilla llena (CU-14)
+     * @description El tipo sale de la propia plantilla. Se procesa en la misma petición.
+     *     Todo o nada: se valida el archivo completo y, si alguna fila tiene error,
+     *     no se guarda ninguna; la importación queda con_errores con la fila, la
+     *     columna y el motivo de cada error. Reimportar no duplica: alumnos por
+     *     matrícula; calificaciones por alumno + materia + parcial (una que cambió
+     *     en SIGA después de descargar la plantilla se marca como error en vez de
+     *     pisarla); docentes y orientadores por número de empleado, y sus clases
+     *     por grupo + materia + día (se actualizan hora y quién la da; ni el
+     *     grupo ni la persona pueden quedar con clases encimadas). La importación
+     *     de docentes nunca modifica cuentas de administración. Un archivo que no es plantilla de SIGA vigente (otro Excel,
+     *     versión vieja, columnas movidas, otro periodo, hoja vacía) responde 422
+     *     y no se registra.
+     */
     post: {
       parameters: {
         query?: never
@@ -2505,25 +2656,31 @@ export interface paths {
       requestBody: {
         content: {
           'multipart/form-data': {
-            /** Format: binary */
+            /**
+             * Format: binary
+             * @description .xlsx, máximo 5 MB y 5,000 filas
+             */
             archivo: string
-            /** @enum {string} */
-            tipo: 'alumnos' | 'calificaciones' | 'docentes' | 'catalogos'
-            periodo_id?: number
           }
         }
       }
       responses: {
-        /** @description Archivo recibido y en proceso */
-        202: {
+        /** @description Importación registrada (completado o con_errores) */
+        201: {
           headers: {
             [name: string]: unknown
           }
           content: {
-            'application/json': {
-              importacion_id?: number
-              /** @example procesando */
-              estado?: string
+            'application/json': components['schemas']['ImportacionDetalle'] & {
+              /** @description Solo en esta respuesta y solo para tipo docentes: usuario y contraseña temporal de cada cuenta que se creó. No se guardan en claro ni se pueden volver a consultar. */
+              credenciales?: {
+                numero_empleado?: string
+                nombre?: string
+                rol?: string
+                /** @example LARVDOC01 */
+                usuario?: string
+                password?: string
+              }[]
             }
           }
         }
@@ -2545,7 +2702,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Consultar el estado y resultado de una importación */
+    /** Consultar una importación con sus errores */
     get: {
       parameters: {
         query?: never
@@ -2557,23 +2714,13 @@ export interface paths {
       }
       requestBody?: never
       responses: {
-        /** @description Estado de la importación */
+        /** @description Importación y sus errores */
         200: {
           headers: {
             [name: string]: unknown
           }
           content: {
-            'application/json': {
-              /** @enum {string} */
-              estado?: 'procesando' | 'completado' | 'con_errores' | 'fallido'
-              filas_procesadas?: number
-              filas_error?: number
-              errores?: {
-                fila?: number
-                columna?: string | null
-                mensaje?: string
-              }[]
-            }
+            'application/json': components['schemas']['ImportacionDetalle']
           }
         }
         401: components['responses']['NoAutenticado']
@@ -2711,6 +2858,8 @@ export interface components {
     /** @description Lo que devuelven /login y /me. Incluye la lista de permisos efectivos: los clientes deciden qué pantallas y acciones mostrar según permisos, no según el nombre del rol. */
     UsuarioSesion: components['schemas']['Usuario'] & {
       es_super_admin?: boolean
+      /** @description true = contraseña temporal; el cliente debe mandar a cambiarla (PUT /me/password) */
+      debe_cambiar_password?: boolean
       /**
        * @example [
        *       "registrar_asistencia",
@@ -3119,6 +3268,38 @@ export interface components {
       faltas_consecutivas?: number | null
       /** @example #16a34a */
       color_hex?: string
+    }
+    Importacion: {
+      id?: number
+      /** @enum {string} */
+      tipo?: 'alumnos' | 'calificaciones' | 'docentes'
+      nombre_archivo?: string
+      /**
+       * @description con_errores = no se guardó nada (todo o nada)
+       * @enum {string}
+       */
+      estado?: 'completado' | 'con_errores'
+      /** @description Filas con datos que traía el archivo */
+      filas_procesadas?: number
+      /** @description Filas con al menos un error */
+      filas_error?: number
+      /** Format: date-time */
+      creada_en?: string
+      usuario?: {
+        id?: number
+        nombre?: string
+      } | null
+    }
+    ImportacionDetalle: components['schemas']['Importacion'] & {
+      errores?: {
+        /** @description Solo en plantillas de varias hojas (docentes: Personal o Clases) */
+        hoja?: string | null
+        /** @description Número de fila en Excel (los datos empiezan en la 2) */
+        fila?: number
+        /** @description Encabezado de la columna */
+        columna?: string | null
+        mensaje?: string
+      }[]
     }
   }
   responses: {

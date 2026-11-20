@@ -74,6 +74,10 @@ export const useAuthStore = defineStore('auth', () => {
     usuario.value = await api.me()
   }
 
+  async function cambiarPassword(datos: { password_actual: string; password: string }) {
+    usuario.value = await api.cambiarPassword(datos)
+  }
+
   async function cerrarSesion() {
     try {
       if (token.value) await api.logout()
@@ -99,6 +103,7 @@ export const useAuthStore = defineStore('auth', () => {
     iniciarSesion,
     recuperarSesion,
     refrescarUsuario,
+    cambiarPassword,
     cerrarSesion,
     sesionExpirada,
   }

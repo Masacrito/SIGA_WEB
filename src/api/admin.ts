@@ -1,4 +1,4 @@
-import { http } from './http'
+import { descargarArchivo, http } from './http'
 import type { Esquemas } from './tipos'
 
 /** Paso 2: usuarios, catálogos, padres/tutores y configuración (contrato openapi.yaml v1.4.0). */
@@ -97,3 +97,35 @@ export const crearHorario = (h: HorarioInput) => datos(http.post<HorarioAdmin>('
 export const editarHorario = (id: number, h: HorarioInput) =>
   datos(http.put<HorarioAdmin>(`/horarios/${id}`, h))
 export const eliminarHorario = (id: number) => http.delete(`/horarios/${id}`)
+
+// Importaciones con plantilla (CU-14, contrato v1.9.0)
+export type Importacion = Required<Esquemas['Importacion']>
+export type ImportacionDetalle = Importacion & {
+  /** hoja: solo en plantillas de varias hojas (docentes: Personal o Clases) */
+  errores: { hoja: string | null; fila: number; columna: string | null; mensaje: string }[]
+}
+/** Cuenta creada por la importación de docentes: su contraseña temporal solo llega al subir el archivo. */
+export interface Credencial {
+  numero_empleado: string
+  nombre: string
+  rol: string
+  usuario: string
+  password: string
+}
+export type PlantillaParams =
+  { tipo: 'alumnos' | 'docentes' } | { tipo: 'calificaciones'; grupo_id: number; parcial: number }
+
+export const listarImportaciones = () => datos(http.get<Importacion[]>('/importaciones'))
+export const verImportacion = (id: number) =>
+  datos(http.get<ImportacionDetalle>(`/importaciones/${id}`))
+export const descargarPlantilla = (p: PlantillaParams) =>
+  descargarArchivo('/importaciones/plantilla', p, `plantilla_${p.tipo}.xlsx`)
+/** Se procesa en la misma petición: con miles de filas puede tardar unos segundos. */
+export const subirImportacion = (archivo: File) =>
+  datos(
+    http.postForm<ImportacionDetalle & { credenciales: Credencial[] }>(
+      '/importaciones',
+      { archivo },
+      { timeout: 120_000 },
+    ),
+  )

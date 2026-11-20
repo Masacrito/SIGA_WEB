@@ -78,6 +78,8 @@ const form = reactive({
 const errores = ref<Record<string, string>>({})
 const guardando = ref(false)
 const rolDelForm = computed(() => roles.value.find((r) => r.id === form.rol_id)?.nombre)
+/** Docentes y orientadores dan clase: llevan número de empleado y tienen horario. */
+const daClase = (rol?: string | null) => rol === 'docente' || rol === 'orientador'
 
 function abrirForm(u: Usuario | null) {
   editando.value = u
@@ -102,7 +104,7 @@ async function guardar() {
     rol_id: form.rol_id,
     correo: form.correo || undefined,
     // '' borra el número; undefined (otro rol) no lo toca
-    numero_empleado: rolDelForm.value === 'docente' ? form.numero_empleado : undefined,
+    numero_empleado: daClase(rolDelForm.value) ? form.numero_empleado : undefined,
     password: form.password || undefined,
   }
   try {
@@ -330,7 +332,7 @@ async function retirarGrupo(g: Grupo) {
                     Grupos
                   </button>
                   <RouterLink
-                    v-if="u.rol === 'docente' && u.activo && auth.puede('gestionar_catalogos')"
+                    v-if="daClase(u.rol) && u.activo && auth.puede('gestionar_catalogos')"
                     :to="{ name: 'horarios', query: { usuario: u.id } }"
                     class="btn-secundario px-3 py-1.5"
                     :aria-label="`Horario de ${u.nombre}`"
@@ -415,7 +417,7 @@ async function retirarGrupo(g: Grupo) {
         </CampoFormulario>
       </div>
       <CampoFormulario
-        v-if="rolDelForm === 'docente'"
+        v-if="daClase(rolDelForm)"
         id="u-empleado"
         etiqueta="Número de empleado (opcional)"
         :error="errores.numero_empleado"

@@ -1,4 +1,4 @@
-import { http } from './http'
+import { descargarArchivo, http } from './http'
 import type { Esquemas } from './tipos'
 
 /** Seguimiento: semáforo, historial y expediente (paso 1); observaciones, justificantes, calificaciones y reportes (paso 4). Contrato openapi.yaml v1.7.0. */
@@ -86,31 +86,9 @@ export const corregirCalificacion = (id: number, calificacion: string) =>
   http.put<Calificacion>(`/calificaciones/${id}`, { calificacion }).then((r) => r.data)
 
 /** Descarga el reporte con el nombre que manda el servidor (Content-Disposition). */
-export async function descargarReporte(grupoId: number, formato: 'pdf' | 'excel') {
-  const r = await http
-    .get<Blob>('/reportes', {
-      params: { grupo_id: grupoId, formato },
-      responseType: 'blob',
-      timeout: 60_000,
-    })
-    .catch(async (e) => {
-      // Con responseType blob el error también llega como Blob: se lee como JSON para mensajeDeError
-      if (e.response?.data instanceof Blob) {
-        const texto = await e.response.data.text()
-        try {
-          e.response.data = JSON.parse(texto)
-        } catch {
-          e.response.data = {}
-        }
-      }
-      throw e
-    })
-  const nombre =
-    /filename="([^"]+)"/.exec(r.headers['content-disposition'] ?? '')?.[1] ??
-    `reporte.${formato === 'excel' ? 'xlsx' : 'pdf'}`
-  const url = URL.createObjectURL(r.data)
-  const a = Object.assign(document.createElement('a'), { href: url, download: nombre })
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return nombre
-}
+export const descargarReporte = (grupoId: number, formato: 'pdf' | 'excel') =>
+  descargarArchivo(
+    '/reportes',
+    { grupo_id: grupoId, formato },
+    `reporte.${formato === 'excel' ? 'xlsx' : 'pdf'}`,
+  )

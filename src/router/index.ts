@@ -51,6 +51,13 @@ const router = createRouter({
       meta: { publica: true, titulo: 'Iniciar sesión' },
     },
     {
+      // Fuera del layout: con contraseña temporal no hay menú que usar todavía
+      path: '/cambiar-password',
+      name: 'cambiar-password',
+      component: () => import('@/views/auth/CambiarPasswordView.vue'),
+      meta: { titulo: 'Cambiar contraseña' },
+    },
+    {
       path: '/',
       component: AppLayout,
       children: [
@@ -215,14 +222,14 @@ const router = createRouter({
         {
           path: 'admin/importaciones',
           name: 'importaciones',
-          component: Pendiente,
+          component: () => import('@/views/admin/ImportacionesView.vue'),
           meta: {
             titulo: 'Importaciones',
             icono: markRaw(PhUploadSimple),
-            descripcion: 'Carga masiva de alumnos, docentes y calificaciones',
+            descripcion:
+              'Carga masiva de docentes, alumnos y calificaciones con plantillas de Excel',
             seccion: 'Administración',
             permiso: 'importar_datos',
-            bloque: 4,
           },
         },
         {
@@ -267,6 +274,11 @@ router.beforeEach(async (to) => {
 
   if (!auth.autenticado) {
     return { name: 'login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
+  }
+
+  // Contraseña temporal: el backend responde 403 a todo lo demás hasta que se cambie
+  if (auth.usuario?.debe_cambiar_password && to.name !== 'cambiar-password') {
+    return { name: 'cambiar-password' }
   }
 
   if (!auth.puede(to.meta.permiso)) return { name: 'sin-acceso' }

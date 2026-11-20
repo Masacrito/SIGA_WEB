@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { PhList, PhSidebarSimple, PhSignOut, PhX } from '@phosphor-icons/vue'
+import { PhKey, PhList, PhSidebarSimple, PhSignOut, PhX } from '@phosphor-icons/vue'
 import { useAuthStore } from '@/stores/auth'
 import MarcaInstitucional from '@/components/MarcaInstitucional.vue'
 import RelojEncabezado from '@/components/RelojEncabezado.vue'
@@ -170,6 +170,15 @@ async function salir() {
               {{ auth.usuario?.rol }}
             </p>
           </div>
+          <RouterLink
+            :to="{ name: 'cambiar-password' }"
+            class="rounded-md p-3 text-tinta-400 transition lg:p-2 hover:bg-tinta-100 hover:text-tinta-800"
+            :class="{ 'lg:hidden': contraido }"
+            title="Cambiar contraseña"
+            aria-label="Cambiar contraseña"
+          >
+            <PhKey :size="20" />
+          </RouterLink>
           <button
             type="button"
             class="rounded-md p-3 text-tinta-400 transition lg:p-2 hover:bg-tinta-100 hover:text-tinta-800 disabled:opacity-50"

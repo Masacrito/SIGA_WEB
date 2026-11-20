@@ -15,3 +15,9 @@ export async function me() {
   const { data } = await http.get<UsuarioSesion>('/me')
   return data
 }
+
+/** Cambia la contraseña propia; con una temporal es obligatorio antes de usar el sistema. */
+export async function cambiarPassword(datos: { password_actual: string; password: string }) {
+  const { data } = await http.put<UsuarioSesion>('/me/password', datos)
+  return data
+}

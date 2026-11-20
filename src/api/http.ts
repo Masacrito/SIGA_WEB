@@ -67,3 +67,34 @@ export function erroresDeCampos(e: unknown): Record<string, string> {
   }
   return {}
 }
+
+/**
+ * Descarga un archivo con el nombre que manda el servidor (Content-Disposition,
+ * con o sin comillas). Devuelve ese nombre.
+ */
+export async function descargarArchivo(
+  url: string,
+  params: Record<string, string | number>,
+  porDefecto: string,
+): Promise<string> {
+  const r = await http
+    .get<Blob>(url, { params, responseType: 'blob', timeout: 60_000 })
+    .catch(async (e) => {
+      // Con responseType blob el error también llega como Blob: se lee como JSON para mensajeDeError
+      if (e.response?.data instanceof Blob) {
+        const texto = await e.response.data.text()
+        try {
+          e.response.data = JSON.parse(texto)
+        } catch {
+          e.response.data = {}
+        }
+      }
+      throw e
+    })
+  const nombre =
+    /filename="?([^";]+)"?/.exec(r.headers['content-disposition'] ?? '')?.[1] ?? porDefecto
+  const enlace = URL.createObjectURL(r.data)
+  Object.assign(document.createElement('a'), { href: enlace, download: nombre }).click()
+  setTimeout(() => URL.revokeObjectURL(enlace), 1000)
+  return nombre
+}
