@@ -1,0 +1,75 @@
+# SIGA — sistema web Vue (repo GitHub: Masacrito/SIGA_WEB, rama main)
+# Push a main: type-check y build -> despliegue en la VM.  Pull request a main: solo CI.
+# deploy/ (compose.yaml, Caddyfile, deploy.sh) vive en el repo del back.
+
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+pool: SIGA-VM
+
+variables:
+  - group: siga-prod
+
+stages:
+  - stage: CI
+    displayName: Type-check y build
+    jobs:
+      - job: web
+        displayName: Web
+        steps:
+          - checkout: self
+            clean: true
+
+          - script: |
+              set -euo pipefail
+              docker build --target build -t siga-web:ci .
+              docker run --rm siga-web:ci npm run type-check
+            displayName: vite build + vue-tsc
+
+  - stage: Deploy
+    displayName: Producción
+    dependsOn: CI
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - deployment: web
+        displayName: Web
+        environment: siga-produccion
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  clean: true
+
+                - script: |
+                    set -euo pipefail
+                    mkdir -p "$(SIGA_DIR)/asistencias_front"
+                    rsync -a --delete \
+                      --exclude .git --exclude node_modules --exclude dist \
+                      ./ "$(SIGA_DIR)/asistencias_front/"
+                  displayName: Sincronizar código
+
+                - script: |
+                    set -euo pipefail
+                    cd "$(SIGA_DIR)"
+                    if [ ! -f deploy/compose.yaml ] || [ ! -d asistencias_back ]; then
+                      echo "##vso[task.logissue type=warning]Falta el back o deploy/; corre el pipeline de SIGA"
+                      exit 0
+                    fi
+                    sed -i 's/\r$//' deploy/deploy.sh
+                    DOMINIO="$(DOMINIO)" DEMO="$(DEMO)" bash deploy/deploy.sh
+                  displayName: deploy.sh
+
+                - script: |
+                    if [ -f "$(SIGA_DIR)/deploy/compose.yaml" ]; then
+                      curl -fsS --retry 10 --retry-delay 6 "https://$(DOMINIO)/" -o /dev/null
+                    fi
+                  displayName: Health check web
+
+                - script: docker image prune -f
+                  displayName: Limpiar imágenes viejas
