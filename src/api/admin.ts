@@ -90,6 +90,16 @@ export const crearAlumno = (a: AlumnoInput) => datos(http.post<AlumnoAdmin>('/al
 export const editarAlumno = (id: number, a: AlumnoInput) =>
   datos(http.put<AlumnoAdmin>(`/alumnos/${id}`, a))
 
+// Recursadores (v1.10.0): materia que recursa en otro grupo, sin dejar el suyo
+export type Recursamiento = Required<Esquemas['Recursamiento']> & {
+  grupo: Grupo
+  materia: Pick<Materia, 'id' | 'clave' | 'nombre'>
+}
+export const recursar = (alumnoId: number, r: { grupo_id: number; materia_id: number }) =>
+  datos(http.post<Recursamiento>(`/alumnos/${alumnoId}/recursamientos`, r))
+export const dejarDeRecursar = (alumnoId: number, id: number) =>
+  http.delete(`/alumnos/${alumnoId}/recursamientos/${id}`)
+
 export const listarDocentes = () => datos(http.get<DocenteCatalogo[]>('/catalogos/docentes'))
 export const listarHorarios = (filtro: { grupo_id: number } | { docente_id: number }) =>
   datos(http.get<HorarioAdmin[]>('/horarios', { params: filtro }))

@@ -10,6 +10,7 @@ import FormularioAlumno from '@/components/FormularioAlumno.vue'
 import VentanaJustificar from '@/components/VentanaJustificar.vue'
 import CalificacionesAlumno from '@/components/CalificacionesAlumno.vue'
 import BitacoraAlumno from '@/components/BitacoraAlumno.vue'
+import RecursamientosAlumno from '@/components/RecursamientosAlumno.vue'
 import { useAuthStore } from '@/stores/auth'
 
 /**
@@ -280,6 +281,14 @@ const cambioDeGrupo = computed(() => new Set(registros.value.map((r) => r.grupo.
         </div>
       </section>
 
+      <RecursamientosAlumno
+        v-if="administra || alumno.recursamientos.length"
+        :alumno-id="alumno.id"
+        :grupo-id="alumno.grupo?.id"
+        :lista="alumno.recursamientos"
+        :editable="administra"
+        @cambio="cargar"
+      />
       <CalificacionesAlumno v-if="verCalificaciones" :alumno-id="alumno.id" />
       <BitacoraAlumno v-if="verBitacora" :alumno-id="alumno.id" />
 

@@ -246,11 +246,14 @@ export interface paths {
     }
     /**
      * Listar alumnos con inscripción vigente en un grupo
-     * @description Pertenencia (s5a-s7a): un docente solo puede consultar grupos en los que tiene al menos un horario asignado; si no, 403. Quien tenga el permiso ver_todos_los_grupos (administrador) puede consultar cualquiera. Incluye bajas (activo=false) para que la lista cuadre con la de papel.
+     * @description Pertenencia (s5a-s7a): un docente solo puede consultar grupos en los que tiene al menos un horario asignado; si no, 403. Quien tenga el permiso ver_todos_los_grupos (administrador) puede consultar cualquiera. Incluye bajas (activo=false) para que la lista cuadre con la de papel. Con materia_id (la del horario) se agregan al final, como recursador, los alumnos de otros grupos que recursan esa materia en este grupo.
      */
     get: {
       parameters: {
-        query?: never
+        query?: {
+          /** @description Materia del horario; sin ella no salen los recursadores */
+          materia_id?: number
+        }
         header?: never
         path: {
           grupo_id: components['parameters']['GrupoId']
@@ -1484,6 +1487,98 @@ export interface paths {
     }
     post?: never
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/alumnos/{alumno_id}/recursamientos': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Agregar una materia que el alumno recursa en otro grupo
+     * @description El alumno sigue en su grupo; además sale en la lista de esa materia en ese grupo como recursador. 422 si el grupo no es del periodo activo, es su propio grupo, no tiene horario de esa materia o ya la recursa ahí.
+     */
+    post: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          alumno_id: components['parameters']['AlumnoId']
+        }
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            grupo_id: number
+            materia_id: number
+          }
+        }
+      }
+      responses: {
+        /** @description Recursamiento creado */
+        201: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['Recursamiento']
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/alumnos/{alumno_id}/recursamientos/{recursamiento_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Quitar una materia que recursa (sus asistencias ya capturadas se conservan) */
+    delete: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          alumno_id: components['parameters']['AlumnoId']
+          recursamiento_id: number
+        }
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Eliminado */
+        204: {
+          headers: {
+            [name: string]: unknown
+          }
+          content?: never
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+      }
+    }
     options?: never
     head?: never
     patch?: never
@@ -3091,10 +3186,20 @@ export interface components {
     AlumnoExpediente: components['schemas']['Alumno'] & {
       grupo?: components['schemas']['Grupo'] | null
       riesgo?: components['schemas']['RiesgoAlumno'] | null
+      recursamientos?: components['schemas']['Recursamiento'][]
       tutores?: (components['schemas']['PadreTutor'] & {
         parentesco?: string | null
         es_principal?: boolean
       })[]
+    }
+    Recursamiento: {
+      id?: number
+      grupo?: components['schemas']['Grupo']
+      materia?: {
+        id?: number
+        clave?: string
+        nombre?: string
+      }
     }
     AsistenciaHistorial: {
       id?: number

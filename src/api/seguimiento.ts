@@ -1,5 +1,6 @@
 import { descargarArchivo, http } from './http'
 import type { Esquemas } from './tipos'
+import type { Recursamiento } from './admin'
 
 /** Seguimiento: semáforo, historial y expediente (paso 1); observaciones, justificantes, calificaciones y reportes (paso 4). Contrato openapi.yaml v1.7.0. */
 
@@ -13,6 +14,7 @@ export type Riesgo = Required<Esquemas['RiesgoAlumno']>
 export type Expediente = Required<Esquemas['Alumno']> & {
   grupo: Grupo | null
   riesgo: Riesgo | null
+  recursamientos: Recursamiento[]
   tutores: (Required<Esquemas['PadreTutor']> & {
     parentesco: string | null
     es_principal: boolean
