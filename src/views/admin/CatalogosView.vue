@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { PhPlus } from '@phosphor-icons/vue'
+import { PhPencilSimple, PhPlus } from '@phosphor-icons/vue'
 import {
   catalogo,
   crearEnCatalogo,
+  editarEnCatalogo,
+  eliminarDeCatalogo,
   type Grado,
   type Grupo,
   type Materia,
@@ -16,14 +18,68 @@ import { confirmar } from '@/composables/confirmar'
 import VentanaFormulario from '@/components/VentanaFormulario.vue'
 import CampoFormulario from '@/components/CampoFormulario.vue'
 
-/** CU-11: periodos, grupos, materias, grados y planteles. Solo alta y consulta (así está el contrato). */
+/** CU-11: periodos, grupos, materias, grados y planteles. Alta, edición y baja (si nada lo usa). */
 type Pestana = 'periodos' | 'grupos' | 'materias' | 'grados' | 'planteles'
-const PESTANAS: { id: Pestana; titulo: string; nuevo: string; hecho: string }[] = [
-  { id: 'periodos', titulo: 'Periodos', nuevo: 'Nuevo periodo', hecho: 'Periodo abierto.' },
-  { id: 'grupos', titulo: 'Grupos', nuevo: 'Nuevo grupo', hecho: 'Grupo agregado.' },
-  { id: 'materias', titulo: 'Materias', nuevo: 'Nueva materia', hecho: 'Materia agregada.' },
-  { id: 'grados', titulo: 'Grados', nuevo: 'Nuevo grado', hecho: 'Grado agregado.' },
-  { id: 'planteles', titulo: 'Planteles', nuevo: 'Nuevo plantel', hecho: 'Plantel agregado.' },
+const PESTANAS: {
+  id: Pestana
+  ruta: string
+  titulo: string
+  nuevo: string
+  editar: string
+  hecho: string
+  editado: string
+  eliminado: string
+}[] = [
+  {
+    id: 'periodos',
+    ruta: 'periodos-escolares',
+    titulo: 'Periodos',
+    nuevo: 'Nuevo periodo',
+    editar: 'Editar periodo',
+    hecho: 'Periodo agregado.',
+    editado: 'Periodo actualizado.',
+    eliminado: 'Periodo eliminado.',
+  },
+  {
+    id: 'grupos',
+    ruta: 'grupos',
+    titulo: 'Grupos',
+    nuevo: 'Nuevo grupo',
+    editar: 'Editar grupo',
+    hecho: 'Grupo agregado.',
+    editado: 'Grupo actualizado.',
+    eliminado: 'Grupo eliminado.',
+  },
+  {
+    id: 'materias',
+    ruta: 'materias',
+    titulo: 'Materias',
+    nuevo: 'Nueva materia',
+    editar: 'Editar materia',
+    hecho: 'Materia agregada.',
+    editado: 'Materia actualizada.',
+    eliminado: 'Materia eliminada.',
+  },
+  {
+    id: 'grados',
+    ruta: 'grados',
+    titulo: 'Grados',
+    nuevo: 'Nuevo grado',
+    editar: 'Editar grado',
+    hecho: 'Grado agregado.',
+    editado: 'Grado actualizado.',
+    eliminado: 'Grado eliminado.',
+  },
+  {
+    id: 'planteles',
+    ruta: 'planteles',
+    titulo: 'Planteles',
+    nuevo: 'Nuevo plantel',
+    editar: 'Editar plantel',
+    hecho: 'Plantel agregado.',
+    editado: 'Plantel actualizado.',
+    eliminado: 'Plantel eliminado.',
+  },
 ]
 const pestana = ref<Pestana>('periodos')
 const actual = computed(() => PESTANAS.find((p) => p.id === pestana.value)!)
@@ -68,10 +124,15 @@ const fecha = (f: string | null) =>
     ? new Date(`${f.slice(0, 10)}T12:00:00`).toLocaleDateString('es-MX', { dateStyle: 'medium' })
     : '—'
 
-// Formulario de alta: un solo objeto con los campos de todas las pestañas
+// Formulario de alta y edición: un solo objeto con los campos de todas las pestañas
+type Registro = PeriodoEscolar | Grupo | Materia | Grado | Plantel
 const formAbierto = ref(false)
+/** Lo que se está editando (con el nombre que se muestra); null = alta. */
+const editando = ref<{ id: number; etiqueta: string } | null>(null)
 const guardando = ref(false)
 const errores = ref<Record<string, string>>({})
+/** Error que no es de un campo (409: ya existe, o está en uso): se muestra dentro de la ventana. */
+const errorGeneral = ref('')
 const form = reactive({
   nombre: '',
   clave: '',
@@ -83,9 +144,11 @@ const form = reactive({
   periodo_id: 0,
   letra: '',
   turno: 'matutino',
+  estado: 'activo',
 })
 
-function abrirForm() {
+function abrirForm(registro: Registro | null = null) {
+  editando.value = registro && { id: registro.id, etiqueta: etiqueta(registro) }
   Object.assign(form, {
     nombre: '',
     clave: '',
@@ -97,61 +160,116 @@ function abrirForm() {
     periodo_id: periodoGrupos.value || periodoActivo.value?.id || 0,
     letra: '',
     turno: 'matutino',
+    estado: 'activo',
   })
+  if (registro) {
+    // Copia los campos que el registro sí trae; los demás quedan como en el alta
+    const campos = registro as Record<string, unknown>
+    for (const k of Object.keys(form) as (keyof typeof form)[]) {
+      if (campos[k] != null) Object.assign(form, { [k]: campos[k] })
+    }
+    form.fecha_inicio = form.fecha_inicio.slice(0, 10) // viene como fecha y hora
+    form.fecha_fin = form.fecha_fin.slice(0, 10)
+    if ('grado' in registro)
+      form.grado_id = grados.value.find((g) => g.nombre === registro.grado)?.id ?? 0
+  }
   errores.value = {}
+  errorGeneral.value = ''
   formAbierto.value = true
 }
 
-/** Lo que manda cada pestaña (ruta del catálogo + cuerpo). */
-function cuerpo(): [string, object] {
+/** Cómo se nombra el registro en títulos y confirmaciones. */
+function etiqueta(r: Registro): string {
+  if ('letra' in r) return `${r.grado}° ${r.letra} ${r.turno}`
+  if ('tipo_evaluacion' in r) return r.nombre
+  return pestana.value === 'grados' ? `${r.nombre}°` : r.nombre
+}
+
+/** Lo que manda cada pestaña. */
+function cuerpo(): object {
   const { nombre, clave } = form
   switch (pestana.value) {
     case 'periodos':
-      return [
-        'periodos-escolares',
-        { nombre, fecha_inicio: form.fecha_inicio || null, fecha_fin: form.fecha_fin || null },
-      ]
+      return {
+        nombre,
+        fecha_inicio: form.fecha_inicio || null,
+        fecha_fin: form.fecha_fin || null,
+        estado: form.estado,
+      }
     case 'grupos':
-      return [
-        'grupos',
-        {
-          grado_id: form.grado_id,
-          plantel_id: form.plantel_id,
-          periodo_id: form.periodo_id,
-          letra: form.letra,
-          turno: form.turno,
-        },
-      ]
+      // Al editar, el periodo y el plantel no cambian (el backend los ignora)
+      return {
+        grado_id: form.grado_id,
+        plantel_id: form.plantel_id,
+        periodo_id: form.periodo_id,
+        letra: form.letra,
+        turno: form.turno,
+      }
     case 'materias':
-      return ['materias', { clave, nombre, tipo_evaluacion: form.tipo_evaluacion }]
+      return { clave, nombre, tipo_evaluacion: form.tipo_evaluacion }
     case 'grados':
-      return ['grados', { nombre }]
+      return { nombre }
     case 'planteles':
-      return ['planteles', { clave, nombre }]
+      return { clave, nombre }
   }
 }
 
+/** Abrir un periodo como activo cierra el que estaba activo: se confirma antes. */
+const activaPeriodo = computed(
+  () =>
+    pestana.value === 'periodos' &&
+    form.estado === 'activo' &&
+    !!periodoActivo.value &&
+    periodoActivo.value.id !== editando.value?.id,
+)
+
 async function guardar() {
-  if (pestana.value === 'periodos' && periodoActivo.value) {
+  if (activaPeriodo.value) {
     const ok = await confirmar({
-      titulo: `¿Abrir el periodo ${form.nombre || 'nuevo'}?`,
-      mensaje: `Queda como periodo activo y ${periodoActivo.value.nombre} se cierra. Pasar lista, el semáforo y los grupos nuevos usan el periodo activo.`,
-      aceptar: 'Abrir periodo',
+      titulo: `¿Activar el periodo ${form.nombre || 'nuevo'}?`,
+      mensaje: `Queda como periodo activo y ${periodoActivo.value!.nombre} se cierra. Pasar lista, el semáforo y las plantillas usan el periodo activo.`,
+      aceptar: 'Activar periodo',
       peligro: true,
     })
     if (!ok) return
   }
   guardando.value = true
   errores.value = {}
+  errorGeneral.value = ''
   try {
-    const [ruta, datos] = cuerpo()
-    await crearEnCatalogo(ruta, datos)
+    const { ruta } = actual.value
+    if (editando.value) await editarEnCatalogo(ruta, editando.value.id, cuerpo())
+    else await crearEnCatalogo(ruta, cuerpo())
     formAbierto.value = false
-    avisar(actual.value.hecho)
+    avisar(editando.value ? actual.value.editado : actual.value.hecho)
     await cargar()
   } catch (e) {
     errores.value = erroresDeCampos(e)
-    if (!Object.keys(errores.value).length) avisar(mensajeDeError(e), 'error')
+    if (!Object.keys(errores.value).length) errorGeneral.value = mensajeDeError(e)
+  } finally {
+    guardando.value = false
+  }
+}
+
+/** Solo se elimina lo que nada usa; si algo lo usa, el backend responde 409 con el motivo. */
+async function eliminar() {
+  const r = editando.value!
+  const ok = await confirmar({
+    titulo: `¿Eliminar ${r.etiqueta}?`,
+    mensaje: 'No se puede deshacer. Si ya tiene datos ligados, el sistema no lo dejará eliminar.',
+    aceptar: 'Eliminar',
+    peligro: true,
+  })
+  if (!ok) return
+  guardando.value = true
+  errorGeneral.value = ''
+  try {
+    await eliminarDeCatalogo(actual.value.ruta, r.id)
+    formAbierto.value = false
+    avisar(actual.value.eliminado)
+    await cargar()
+  } catch (e) {
+    errorGeneral.value = mensajeDeError(e)
   } finally {
     guardando.value = false
   }
@@ -189,7 +307,7 @@ async function guardar() {
             {{ p.titulo }}
           </button>
         </div>
-        <button type="button" class="btn-primario mb-2" @click="abrirForm">
+        <button type="button" class="btn-primario mb-2" @click="abrirForm()">
           <PhPlus :size="16" weight="bold" />
           {{ actual.nuevo }}
         </button>
@@ -208,6 +326,7 @@ async function guardar() {
                 <th scope="col" class="px-4 py-3 font-semibold">Inicio</th>
                 <th scope="col" class="px-4 py-3 font-semibold">Fin</th>
                 <th scope="col" class="px-4 py-3 font-semibold">Estado</th>
+                <th scope="col" class="px-4 py-3"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-linea">
@@ -225,6 +344,16 @@ async function guardar() {
                     "
                     >{{ p.estado }}</span
                   >
+                </td>
+                <td class="px-4 py-2 text-right">
+                  <button
+                    type="button"
+                    class="btn-secundario px-3 py-1.5"
+                    :aria-label="`Editar el periodo ${p.nombre}`"
+                    @click="abrirForm(p)"
+                  >
+                    Editar
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -248,15 +377,26 @@ async function guardar() {
             <li
               v-for="(g, i) in gruposDelPeriodo"
               :key="g.id"
-              class="entrada rounded-lg border border-linea bg-white px-4 py-3"
+              class="entrada flex items-start justify-between gap-3 rounded-lg border border-linea bg-white px-4 py-3"
               :style="{ '--i': i }"
             >
-              <span class="block text-lg font-semibold text-tinta-900"
-                >{{ g.grado }}° {{ g.letra }}</span
+              <div class="min-w-0">
+                <span class="block text-lg font-semibold text-tinta-900"
+                  >{{ g.grado }}° {{ g.letra }}</span
+                >
+                <span class="block text-sm text-tinta-500 first-letter:uppercase">
+                  {{ g.turno }} · {{ nombrePlantel(g.plantel_id) }}
+                </span>
+              </div>
+              <button
+                type="button"
+                class="-mr-2 grid size-8 shrink-0 place-items-center rounded-md text-tinta-500 hover:bg-tinta-50 hover:text-marca-700"
+                :aria-label="`Editar el grupo ${g.grado}° ${g.letra} ${g.turno}`"
+                title="Editar"
+                @click="abrirForm(g)"
               >
-              <span class="block text-sm text-tinta-500 first-letter:uppercase">
-                {{ g.turno }} · {{ nombrePlantel(g.plantel_id) }}
-              </span>
+                <PhPencilSimple :size="16" weight="bold" />
+              </button>
             </li>
           </ul>
         </template>
@@ -272,11 +412,12 @@ async function guardar() {
                 <th scope="col" class="px-4 py-3 font-semibold">Clave</th>
                 <th scope="col" class="px-4 py-3 font-semibold">Materia</th>
                 <th scope="col" class="px-4 py-3 font-semibold">Evaluación</th>
+                <th scope="col" class="px-4 py-3"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-linea">
               <tr v-if="!materias.length">
-                <td colspan="3" class="px-4 py-8 text-center text-tinta-500">
+                <td colspan="4" class="px-4 py-8 text-center text-tinta-500">
                   Sin materias. Normalmente llegan por importación.
                 </td>
               </tr>
@@ -286,6 +427,16 @@ async function guardar() {
                 <td class="px-4 py-3">
                   {{ m.tipo_evaluacion === 'numerica' ? 'Numérica' : 'Acreditada / no acreditada' }}
                 </td>
+                <td class="px-4 py-2 text-right">
+                  <button
+                    type="button"
+                    class="btn-secundario px-3 py-1.5"
+                    :aria-label="`Editar la materia ${m.nombre}`"
+                    @click="abrirForm(m)"
+                  >
+                    Editar
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -293,12 +444,16 @@ async function guardar() {
 
         <!-- Grados y planteles: listas cortas -->
         <ul v-else-if="pestana === 'grados'" class="flex flex-wrap gap-3">
-          <li
-            v-for="g in grados"
-            :key="g.id"
-            class="grid size-16 place-items-center rounded-lg border border-linea bg-white text-xl font-semibold text-tinta-900"
-          >
-            {{ g.nombre }}°
+          <li v-for="g in grados" :key="g.id">
+            <button
+              type="button"
+              class="grid size-16 place-items-center rounded-lg border border-linea bg-white text-xl font-semibold text-tinta-900 transition-colors hover:border-tinta-400 hover:bg-tinta-50"
+              :aria-label="`Editar el grado ${g.nombre}°`"
+              title="Editar"
+              @click="abrirForm(g)"
+            >
+              {{ g.nombre }}°
+            </button>
           </li>
         </ul>
         <ul v-else class="divide-y divide-linea rounded-lg border border-linea bg-white">
@@ -307,14 +462,33 @@ async function guardar() {
             :key="p.id"
             class="flex items-center justify-between gap-4 px-4 py-3"
           >
-            <span class="text-tinta-900">{{ p.nombre }}</span>
-            <span class="font-mono text-xs text-tinta-500">{{ p.clave }}</span>
+            <span class="min-w-0 text-tinta-900">{{ p.nombre }}</span>
+            <span class="ml-auto font-mono text-xs text-tinta-500">{{ p.clave }}</span>
+            <button
+              type="button"
+              class="btn-secundario px-3 py-1.5 shrink-0"
+              :aria-label="`Editar el plantel ${p.nombre}`"
+              @click="abrirForm(p)"
+            >
+              Editar
+            </button>
           </li>
         </ul>
       </section>
     </template>
 
-    <VentanaFormulario v-model:abierto="formAbierto" :titulo="actual.nuevo" @enviar="guardar">
+    <VentanaFormulario
+      v-model:abierto="formAbierto"
+      :titulo="editando ? `${actual.editar} ${editando.etiqueta}` : actual.nuevo"
+      @enviar="guardar"
+    >
+      <p
+        v-if="errorGeneral"
+        role="alert"
+        class="rounded-lg border border-riesgo-alto/30 bg-riesgo-alto/5 px-3.5 py-2.5 text-sm text-tinta-800"
+      >
+        {{ errorGeneral }}
+      </p>
       <template v-if="pestana === 'grupos'">
         <div class="grid grid-cols-2 gap-4">
           <CampoFormulario id="c-grado" etiqueta="Grado" :error="errores.grado_id">
@@ -351,7 +525,15 @@ async function guardar() {
             </select>
           </template>
         </CampoFormulario>
-        <CampoFormulario id="c-periodo" etiqueta="Periodo" :error="errores.periodo_id">
+        <p v-if="editando" class="text-sm text-tinta-500">
+          El periodo y el plantel no cambian: sus alumnos y horarios son de ese periodo.
+        </p>
+        <CampoFormulario
+          v-if="!editando"
+          id="c-periodo"
+          etiqueta="Periodo"
+          :error="errores.periodo_id"
+        >
           <template #default="{ describe }">
             <select
               id="c-periodo"
@@ -363,7 +545,12 @@ async function guardar() {
             </select>
           </template>
         </CampoFormulario>
-        <CampoFormulario id="c-plantel" etiqueta="Plantel" :error="errores.plantel_id">
+        <CampoFormulario
+          v-if="!editando"
+          id="c-plantel"
+          etiqueta="Plantel"
+          :error="errores.plantel_id"
+        >
           <template #default="{ describe }">
             <select
               id="c-plantel"
@@ -401,7 +588,7 @@ async function guardar() {
             pestana === 'grados'
               ? 'Grado (por ejemplo 4)'
               : pestana === 'periodos'
-                ? 'Nombre (por ejemplo 2027 A)'
+                ? 'Nombre (por ejemplo 2027-B)'
                 : 'Nombre'
           "
           :error="errores.nombre"
@@ -461,12 +648,45 @@ async function guardar() {
             </template>
           </CampoFormulario>
         </div>
+        <CampoFormulario
+          v-if="pestana === 'periodos'"
+          id="c-estado"
+          etiqueta="Estado"
+          :error="errores.estado"
+          :ayuda="
+            editando && editando.id === periodoActivo?.id
+              ? 'Es el periodo activo. Para cerrarlo, activa otro.'
+              : 'Solo hay un periodo activo: activar este cierra el actual.'
+          "
+        >
+          <template #default="{ describe }">
+            <select
+              id="c-estado"
+              v-model="form.estado"
+              class="campo"
+              :disabled="editando?.id === periodoActivo?.id"
+              :aria-describedby="describe"
+            >
+              <option value="activo">Activo</option>
+              <option value="cerrado">Cerrado</option>
+            </select>
+          </template>
+        </CampoFormulario>
       </template>
 
       <template #acciones>
+        <button
+          v-if="editando"
+          type="button"
+          class="mr-auto rounded-lg px-3 py-2.5 text-sm font-medium text-riesgo-alto transition-colors hover:bg-riesgo-alto/5 disabled:opacity-50"
+          :disabled="guardando"
+          @click="eliminar"
+        >
+          Eliminar
+        </button>
         <button type="button" class="btn-secundario" @click="formAbierto = false">Cancelar</button>
         <button type="submit" class="btn-primario" :disabled="guardando">
-          {{ guardando ? 'Guardando' : 'Agregar' }}
+          {{ guardando ? 'Guardando' : editando ? 'Guardar cambios' : 'Agregar' }}
         </button>
       </template>
     </VentanaFormulario>

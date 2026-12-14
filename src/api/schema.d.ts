@@ -495,7 +495,7 @@ export interface paths {
     put?: never
     /**
      * Sincronizar registros guardados en modo offline (CU-04, idempotente por uuid_local)
-     * @description IMPORTANTE: a diferencia de /asistencias y /asistencias/lote, aquí nunca se manda sesion_clase_id — el dispositivo, sin conexión, jamás pudo pedirle uno al servidor. En su lugar cada lista trae horario_id + fecha (datos que el docente ya conoce localmente) y el servidor busca o crea la sesion_clase al sincronizar. Por eso tampoco existe un POST /sesiones-clase previo en el flujo offline. La app borra de su cola local lo que vuelva como creado o duplicado, y deja conflicto/error visibles para que el docente los revise.
+     * @description IMPORTANTE: a diferencia de /asistencias y /asistencias/lote, aquí nunca se manda sesion_clase_id — el dispositivo, sin conexión, jamás pudo pedirle uno al servidor. En su lugar cada lista trae horario_id + fecha (datos que el docente ya conoce localmente) y el servidor busca o crea la sesion_clase al sincronizar. Por eso tampoco existe un POST /sesiones-clase previo en el flujo offline. Si ya hay registro de ese alumno en esa sesión (otro uuid_local o una captura en línea), gana la captura más reciente del mismo usuario (actualizado). Se conserva lo guardado (conflicto) si la falta ya está justificada, si la capturó otra persona (suplencia) o si lo guardado es más reciente. La app borra de su cola creado, duplicado, actualizado y conflicto (en conflicto solo muestra el aviso con el motivo); deja error visible para revisarlo.
      */
     post: {
       parameters: {
@@ -551,10 +551,10 @@ export interface paths {
               resultados?: {
                 uuid_local?: string
                 /**
-                 * @description creado = insertado; duplicado = ese uuid_local ya existía, no se tocó nada (reintento seguro); conflicto = ya había un registro de ese alumno en esa sesión con OTRO uuid_local, no se sobreescribe automáticamente; error = falló una validación (ver motivo)
+                 * @description creado = insertado; duplicado = ese uuid_local ya existía, no se tocó nada (reintento seguro); actualizado = había un registro del mismo usuario más antiguo y se reemplazó (estado, uuid_local, capturada_en); conflicto = se conservó lo guardado y no se aplicó este registro (motivo: justificada, la capturó otra persona o hay una captura más reciente); error = falló una validación (ver motivo)
                  * @enum {string}
                  */
-                estado_sync?: 'creado' | 'duplicado' | 'conflicto' | 'error'
+                estado_sync?: 'creado' | 'duplicado' | 'actualizado' | 'conflicto' | 'error'
                 asistencia_id?: number | null
                 motivo?: string
               }[]
@@ -1775,6 +1775,88 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/catalogos/planteles/{plantel_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        plantel_id: number
+      }
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Editar un plantel
+     * @description La clave CCT sigue siendo única.
+     */
+    put: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          plantel_id: number
+        }
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @example 07ECB0043I */
+            clave: string
+            nombre: string
+          }
+        }
+      }
+      responses: {
+        /** @description Registro actualizado */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['Plantel']
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    post?: never
+    /**
+     * Eliminar un plantel
+     * @description Solo si no tiene grupos; si los tiene, 409.
+     */
+    delete: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          plantel_id: number
+        }
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Eliminado */
+        204: {
+          headers: {
+            [name: string]: unknown
+          }
+          content?: never
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        409: components['responses']['Conflicto']
+      }
+    }
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/catalogos/grados': {
     parameters: {
       query?: never
@@ -1843,6 +1925,87 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/catalogos/grados/{grado_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        grado_id: number
+      }
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Editar un grado
+     * @description El nombre sigue siendo único.
+     */
+    put: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          grado_id: number
+        }
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @example 2 */
+            nombre: string
+          }
+        }
+      }
+      responses: {
+        /** @description Registro actualizado */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['Grado']
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    post?: never
+    /**
+     * Eliminar un grado
+     * @description Solo si no tiene grupos; si los tiene, 409.
+     */
+    delete: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          grado_id: number
+        }
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Eliminado */
+        204: {
+          headers: {
+            [name: string]: unknown
+          }
+          content?: never
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        409: components['responses']['Conflicto']
+      }
+    }
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/catalogos/grupos': {
     parameters: {
       query?: never
@@ -1906,6 +2069,91 @@ export interface paths {
       }
     }
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/catalogos/grupos/{grupo_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        grupo_id: number
+      }
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Editar un grupo
+     * @description Corrige grado, letra o turno (la letra se guarda en mayúscula). El periodo y el plantel no cambian. 409 si ya existe otro grupo igual en el periodo.
+     */
+    put: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          grupo_id: number
+        }
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            grado_id: number
+            /** @example A */
+            letra: string
+            /** @enum {string} */
+            turno: 'matutino' | 'vespertino'
+          }
+        }
+      }
+      responses: {
+        /** @description Registro actualizado */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['Grupo']
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        409: components['responses']['Conflicto']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    post?: never
+    /**
+     * Eliminar un grupo
+     * @description Solo si no tiene alumnos inscritos, horarios ni recursadores; si los tiene, 409. Sus asignaciones de orientador se quitan.
+     */
+    delete: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          grupo_id: number
+        }
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Eliminado */
+        204: {
+          headers: {
+            [name: string]: unknown
+          }
+          content?: never
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        409: components['responses']['Conflicto']
+      }
+    }
     options?: never
     head?: never
     patch?: never
@@ -2179,6 +2427,90 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/catalogos/materias/{materia_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        materia_id: number
+      }
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Editar una materia
+     * @description La clave sigue siendo única. El tipo de evaluación no cambia si la materia ya tiene calificaciones (422).
+     */
+    put: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          materia_id: number
+        }
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @example A0021 */
+            clave: string
+            nombre: string
+            /** @enum {string} */
+            tipo_evaluacion?: 'numerica' | 'alfanumerica'
+          }
+        }
+      }
+      responses: {
+        /** @description Registro actualizado */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['Materia']
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    post?: never
+    /**
+     * Eliminar una materia
+     * @description Solo si no tiene horarios, calificaciones ni recursadores; si los tiene, 409.
+     */
+    delete: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          materia_id: number
+        }
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Eliminado */
+        204: {
+          headers: {
+            [name: string]: unknown
+          }
+          content?: never
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        409: components['responses']['Conflicto']
+      }
+    }
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/catalogos/periodos-escolares': {
     parameters: {
       query?: never
@@ -2224,7 +2556,7 @@ export interface paths {
       requestBody: {
         content: {
           'application/json': {
-            /** @example 2026 B */
+            /** @example 2026-A */
             nombre: string
             /** Format: date */
             fecha_inicio?: string
@@ -2254,6 +2586,93 @@ export interface paths {
       }
     }
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/catalogos/periodos-escolares/{periodo_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        periodo_id: number
+      }
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Editar un periodo escolar
+     * @description Pasarlo a activo cierra el que estaba activo (misma transacción). El periodo activo no se puede cerrar directamente (422): se activa otro.
+     */
+    put: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          periodo_id: number
+        }
+        cookie?: never
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @example 2026-A */
+            nombre: string
+            /** Format: date */
+            fecha_inicio?: string | null
+            /** Format: date */
+            fecha_fin?: string | null
+            /** @enum {string} */
+            estado?: 'activo' | 'cerrado'
+          }
+        }
+      }
+      responses: {
+        /** @description Registro actualizado */
+        200: {
+          headers: {
+            [name: string]: unknown
+          }
+          content: {
+            'application/json': components['schemas']['PeriodoEscolar']
+          }
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        422: components['responses']['ErrorValidacion']
+      }
+    }
+    post?: never
+    /**
+     * Eliminar un periodo escolar
+     * @description El activo no se elimina (409). Los demás, solo si no tienen grupos, inscripciones ni calificaciones (409).
+     */
+    delete: {
+      parameters: {
+        query?: never
+        header?: never
+        path: {
+          periodo_id: number
+        }
+        cookie?: never
+      }
+      requestBody?: never
+      responses: {
+        /** @description Eliminado */
+        204: {
+          headers: {
+            [name: string]: unknown
+          }
+          content?: never
+        }
+        401: components['responses']['NoAutenticado']
+        403: components['responses']['SinPermiso']
+        404: components['responses']['NoEncontrado']
+        409: components['responses']['Conflicto']
+      }
+    }
     options?: never
     head?: never
     patch?: never
@@ -2655,8 +3074,8 @@ export interface paths {
      *       orientador, correo, grupos que orienta) y hoja Clases (número de
      *       empleado, grupo, materia y la hora de lunes a sábado como 07:00-07:50).
      *     Lleva una hoja oculta con tipo, versión y metadatos para reconocerla al subirla.
-     *     Nombre del archivo en Content-Disposition (SIGA_plantilla_alumnos_2026_b.xlsx,
-     *     SIGA_calificaciones_1a_matutino_parcial_1_2026_b.xlsx).
+     *     Nombre del archivo en Content-Disposition (SIGA_plantilla_alumnos_2026_a.xlsx,
+     *     SIGA_calificaciones_1a_matutino_parcial_1_2026_a.xlsx).
      */
     get: {
       parameters: {
@@ -3001,7 +3420,7 @@ export interface components {
     }
     PeriodoEscolar: {
       id?: number
-      /** @example 2026 B */
+      /** @example 2026-A */
       nombre?: string
       /** Format: date */
       fecha_inicio?: string | null

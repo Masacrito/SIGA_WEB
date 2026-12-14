@@ -27,7 +27,7 @@ const emit = defineEmits<{ cambio: [] }>()
 
 const grupos = ref<Grupo[]>([])
 const materias = ref<Pick<Materia, 'id' | 'clave' | 'nombre'>[]>([])
-const grupoId = ref(0)
+const grupoElegido = ref(0)
 const materiaId = ref(0)
 const errores = ref<Record<string, string>>({})
 const ocupado = ref(false)
@@ -48,7 +48,7 @@ watch(
 )
 
 // Las materias que se pueden recursar en un grupo son las de su horario
-watch(grupoId, async (id) => {
+watch(grupoElegido, async (id) => {
   materiaId.value = 0
   materias.value = []
   if (!id) return
@@ -62,15 +62,15 @@ watch(grupoId, async (id) => {
 
 async function agregar() {
   errores.value = {}
-  if (!grupoId.value || !materiaId.value) {
+  if (!grupoElegido.value || !materiaId.value) {
     errores.value = { materia_id: 'Elige el grupo y la materia.' }
     return
   }
   ocupado.value = true
   try {
-    await recursar(props.alumnoId, { grupo_id: grupoId.value, materia_id: materiaId.value })
+    await recursar(props.alumnoId, { grupo_id: grupoElegido.value, materia_id: materiaId.value })
     avisar('Materia agregada: ya sale en esa lista como recursador.')
-    grupoId.value = 0
+    grupoElegido.value = 0
     emit('cambio')
   } catch (e) {
     errores.value = erroresDeCampos(e)
@@ -134,7 +134,7 @@ async function quitar(r: Recursamiento) {
         <label for="recursa-grupo" class="block text-sm font-medium text-tinta-700">Grupo</label>
         <select
           id="recursa-grupo"
-          v-model="grupoId"
+          v-model="grupoElegido"
           class="campo mt-1"
           :class="{ 'campo-error': errores.grupo_id }"
           :aria-invalid="!!errores.grupo_id"
@@ -153,10 +153,10 @@ async function quitar(r: Recursamiento) {
           class="campo mt-1"
           :class="{ 'campo-error': errores.materia_id }"
           :aria-invalid="!!errores.materia_id"
-          :disabled="!grupoId"
+          :disabled="!grupoElegido"
         >
           <option :value="0">
-            {{ grupoId && !materias.length ? 'Sin horarios' : 'Elige una materia' }}
+            {{ grupoElegido && !materias.length ? 'Sin horarios' : 'Elige una materia' }}
           </option>
           <option v-for="m in materias" :key="m.id" :value="m.id">{{ m.nombre }}</option>
         </select>

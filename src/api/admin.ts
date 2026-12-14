@@ -46,6 +46,10 @@ export const catalogo = {
 }
 export const crearEnCatalogo = <T>(ruta: string, cuerpo: object) =>
   datos(http.post<T>(`/catalogos/${ruta}`, cuerpo))
+export const editarEnCatalogo = <T>(ruta: string, id: number, cuerpo: object) =>
+  datos(http.put<T>(`/catalogos/${ruta}/${id}`, cuerpo))
+export const eliminarDeCatalogo = (ruta: string, id: number) =>
+  http.delete(`/catalogos/${ruta}/${id}`)
 
 // Padres/tutores (CU-09)
 export const listarTutores = (buscar?: string) =>
